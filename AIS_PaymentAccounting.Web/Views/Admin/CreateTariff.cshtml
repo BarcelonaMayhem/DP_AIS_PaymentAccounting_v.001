@@ -1,0 +1,41 @@
+﻿@model AIS_PaymentAccounting.Web.Models.Entities.Tariff
+@{
+    ViewData["Title"] = "Добавление тарифа";
+}
+<h2><i class="fas fa-plus"></i> Добавление тарифа</h2>
+<div class="card">
+    <div class="card-body">
+        <form method="post">
+            <div class="form-group">
+                <label>Название</label>
+                <input asp-for="SpecializationName" class="form-control" required />
+            </div>
+            <div class="form-group">
+                <label>Код специальности</label>
+                <input asp-for="SpecializationCode" class="form-control" />
+            </div>
+            <div class="form-group">
+                <label>Специальность</label>
+                <input asp-for="SpecializationName" class="form-control" />
+            </div>
+            <div class="form-group">
+                <label>Форма обучения</label>
+                <input asp-for="EducationForm" class="form-control" />
+            </div>
+            <div class="form-group">
+                <label>Стоимость семестра</label>
+                <input asp-for="SemesterPrice" type="number" class="form-control" required />
+            </div>
+            <div class="form-group">
+                <label>Процент пени</label>
+                <input asp-for="PenaltyPercent" type="number" step="0.01" class="form-control" value="0.1" />
+            </div>
+            <div class="form-group">
+                <label>Активен</label>
+                <input type="checkbox" asp-for="IsActive" checked />
+            </div>
+            <button type="submit" class="btn btn-primary">Сохранить</button>
+            <a href="/Admin/Tariffs" class="btn btn-secondary">Отмена</a>
+        </form>
+    </div>
+</div>

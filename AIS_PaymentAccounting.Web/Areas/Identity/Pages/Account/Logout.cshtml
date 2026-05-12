@@ -1,0 +1,9 @@
+﻿@page
+@using Microsoft.AspNetCore.Identity
+@using AIS_PaymentAccounting.Web.Models.Entities
+@inject SignInManager<IdentityUser> SignInManager
+
+@{
+    await SignInManager.SignOutAsync();
+    Response.Redirect("/Identity/Account/Login");
+}

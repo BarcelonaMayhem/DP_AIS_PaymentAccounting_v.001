@@ -1,0 +1,44 @@
+﻿@{
+    ViewData["Title"] = "Главная";
+}
+<div class="dashboard">
+    <div class="dashboard-header">
+        <h1><i class="fas fa-chalkboard-user"></i> АИС "Учет оплаты обучения"</h1>
+        <p>Система автоматизированного контроля оплаты обучения студентов</p>
+    </div>
+
+    <div class="stats-grid">
+        <div class="stat-card">
+            <h3><i class="fas fa-users"></i> Всего студентов</h3>
+            <div class="stat-value">@ViewBag.TotalStudents</div>
+        </div>
+        <div class="stat-card">
+            <h3><i class="fas fa-file-invoice"></i> Активных договоров</h3>
+            <div class="stat-value">@ViewBag.ActiveContracts</div>
+        </div>
+        <div class="stat-card">
+            <h3><i class="fas fa-clock"></i> Платежей на проверке</h3>
+            <div class="stat-value">@ViewBag.PendingPayments</div>
+        </div>
+        <div class="stat-card">
+            <h3><i class="fas fa-exclamation-triangle"></i> Должников</h3>
+            <div class="stat-value @(ViewBag.DebtorsCount > 0 ? "negative" : "")">@ViewBag.DebtorsCount</div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h2><i class="fas fa-info-circle"></i> О системе</h2>
+        </div>
+        <div class="card-body">
+            <p>Автоматизированная информационная система «Учет оплаты обучения студентами» предназначена для:</p>
+            <ul>
+                <li>Ведения учета студентов и договоров</li>
+                <li>Регистрации и подтверждения платежей</li>
+                <li>Автоматического расчета задолженности и пени</li>
+                <li>Формирования отчетности в форматах PDF и Excel</li>
+                <li>Импорта платежей из банковских выписок (CSV)</li>
+            </ul>
+        </div>
+    </div>
+</div>

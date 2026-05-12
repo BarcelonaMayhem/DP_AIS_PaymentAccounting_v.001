@@ -1,0 +1,49 @@
+﻿@{
+    ViewData["Title"] = "Приказы об оплате";
+}
+<h2><i class="fas fa-file-pdf"></i> Приказы об оплате и стоимости</h2>
+
+<div class="card">
+    <div class="card-header">
+        <h3>Список приказов (PDF)</h3>
+    </div>
+    <div class="card-body">
+        @if (ViewBag.Files != null && ViewBag.Files.Count > 0)
+        {
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Название файла</th>
+                        <th>Действие</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var file in ViewBag.Files)
+                    {
+                        <tr>
+                            <td>
+                                @file.Name
+                                @if (file.Name.EndsWith(".pdf"))
+                                {
+                                    <span class="status-badge status-paid" style="margin-left: 10px;">PDF</span>
+                                }
+                            </td>
+                            <td>
+                                <a href="/Documents/DownloadFile?fileName=@file.Name&folder=orders" class="btn btn-primary">
+                                    <i class="fas fa-download"></i> Скачать PDF
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        else
+        {
+            <div class="alert alert-info">
+                <i class="fas fa-info-circle"></i> Файлы приказов отсутствуют.<br />
+                Поместите PDF-файлы в папку: <strong>wwwroot/documents/orders/</strong>
+            </div>
+        }
+    </div>
+</div>

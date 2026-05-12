@@ -1,0 +1,152 @@
+﻿@model IEnumerable<AIS_PaymentAccounting.Web.Models.Entities.Payment>
+@using AIS_PaymentAccounting.Web.Models.Entities
+@{
+    ViewData["Title"] = "Мои платежи";
+}
+<h2><i class="fas fa-receipt"></i> Мои платежи</h2>
+
+<!-- Блок задолженности -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <h3>Студент</h3>
+        <div class="stat-value">@ViewBag.StudentName</div>
+    </div>
+    <div class="stat-card">
+        <h3>Текущий долг</h3>
+        <div class="stat-value negative">@ViewBag.Debt.ToString("C")</div>
+    </div>
+    <div class="stat-card">
+        <h3>Начисленная пеня</h3>
+        <div class="stat-value negative">@ViewBag.Penalty.ToString("C")</div>
+    </div>
+    <div class="stat-card">
+        <h3>Итого к оплате</h3>
+        <div class="stat-value negative">@((ViewBag.Debt + ViewBag.Penalty).ToString("C"))</div>
+    </div>
+</div>
+
+<!-- Кнопки управления -->
+<div style="display: flex; gap: 15px; margin-bottom: 30px; flex-wrap: wrap;">
+    <button id="btnPay" class="btn btn-success" style="padding: 12px 24px; font-size: 16px;">
+        <i class="fas fa-credit-card"></i> Оплатить
+    </button>
+    <a href="/Documents/Orders" class="btn btn-primary" style="padding: 12px 24px; font-size: 16px;">
+        <i class="fas fa-file-pdf"></i> Приказы
+    </a>
+    <a href="/Documents/Receipt" class="btn btn-info" style="padding: 12px 24px; font-size: 16px; background: #38a169;">
+        <i class="fas fa-file-word"></i> Квитанция об оплате (DOCX)
+    </a>
+</div>
+
+<!-- Информация об оплате -->
+<div class="card" style="margin-bottom: 30px;">
+    <div class="card-header">
+        <h3><i class="fas fa-info-circle"></i> Информация об оплате</h3>
+    </div>
+    <div class="card-body">
+        <div style="display: flex; flex-wrap: wrap; gap: 30px;">
+            <div style="flex: 1;">
+                <p><strong>Уважаемые студенты и представители!</strong></p>
+                <p>Оплатить обучение/общежитие можно по QR-коду через приложение банка (возможна комиссия), указав ФИО, группу и иные реквизиты.</p>
+                <p><strong>Оплата с минимальной комиссией в Сбербанк-Онлайн:</strong> Платежи → Образование → ВУЗы/техникумы → по ИНН 6674356639, номер группы «1», далее по подсказкам.</p>
+                <p><strong>Без комиссии</strong> — банковской картой через терминал в часы работы Приёмной комиссии (г. Екатеринбург).</p>
+            </div>
+            <div style="text-align: center;">
+                <img src="/images/payment_qr.jpg" alt="QR-код для оплаты" style="max-width: 200px; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px;" />
+                <p style="margin-top: 10px; font-size: 12px; color: #666;">Отсканируйте QR-код<br />для оплаты</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Модальное окно для оплаты -->
+<div id="payModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; justify-content: center; align-items: center;">
+    <div style="background: white; padding: 30px; border-radius: 12px; max-width: 400px; width: 90%;">
+        <h3>Оплата обучения</h3>
+        <form id="payForm">
+            <div class="form-group">
+                <label>Сумма оплаты</label>
+                <input type="number" id="amount" class="form-control" step="1000" min="1000" required />
+            </div>
+            <div class="form-group">
+                <label>Способ оплаты</label>
+                <select id="method" class="form-control">
+                    <option value="1">Наличные</option>
+                    <option value="2">Банковский перевод</option>
+                    <option value="3">Карта</option>
+                    <option value="4">Онлайн</option>
+                </select>
+            </div>
+            <div style="display: flex; gap: 10px; margin-top: 20px;">
+                <button type="submit" class="btn btn-success">Оплатить</button>
+                <button type="button" id="closeModal" class="btn btn-secondary">Отмена</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- История платежей -->
+<div class="card">
+    <div class="card-header">
+        <h3>История платежей</h3>
+    </div>
+    <div class="card-body">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Дата платежа</th>
+                    <th>Договор</th>
+                    <th>Сумма</th>
+                    <th>Статус</th>
+                    <th>Подтверждён</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var payment in Model)
+                {
+                    <tr>
+                        <td>@payment.PaymentDate.ToShortDateString()</td>
+                        <td>@payment.Contract?.ContractNumber</td>
+                        <td>@payment.Amount.ToString("C")</td>
+                        <td>
+                            @if (payment.Status == PaymentStatus.Pending)
+                            {
+                                <span class="status-badge status-pending">На проверке</span>
+                            }
+                            else if (payment.Status == PaymentStatus.Confirmed)
+                            {
+                                <span class="status-badge status-paid">Подтверждён</span>
+                            }
+                            else
+                            {
+                                <span>@payment.Status</span>
+                            }
+                        </td>
+                        <td>@(payment.ConfirmationDate?.ToShortDateString() ?? "—")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // Модальное окно оплаты
+        document.getElementById('btnPay').onclick = function() {
+            document.getElementById('payModal').style.display = 'flex';
+        }
+        document.getElementById('closeModal').onclick = function() {
+            document.getElementById('payModal').style.display = 'none';
+        }
+        document.getElementById('payForm').onsubmit = async function(e) {
+            e.preventDefault();
+            const amount = document.getElementById('amount').value;
+            const method = document.getElementById('method').value;
+
+            // Здесь будет AJAX запрос к серверу для создания платежа
+            alert('Функция оплаты будет добавлена. Сумма: ' + amount);
+            document.getElementById('payModal').style.display = 'none';
+        }
+    </script>
+}

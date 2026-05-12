@@ -1,0 +1,67 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - АИС Учет оплаты</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="~/css/site.css?v=3" />
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="/Home/Index" style="text-decoration: none; color: white;">
+                <div class="nav-brand">
+                    <i class="fas fa-graduation-cap"></i>
+                    <span>АИС "Учет оплаты"</span>
+                </div>
+            </a>
+            <div class="nav-menu">
+                @if (User.Identity.IsAuthenticated)
+                {
+                    @if (User.IsInRole("Admin") || User.IsInRole("Accountant"))
+                    {
+                        <a href="/Payments/Index" class="nav-link"><i class="fas fa-credit-card"></i> Платежи</a>
+                        <a href="/Students/Index" class="nav-link"><i class="fas fa-users"></i> Студенты</a>
+                        <a href="/Reports/Index" class="nav-link"><i class="fas fa-chart-bar"></i> Отчеты</a>
+                    }
+                    @if (User.IsInRole("Student"))
+                    {
+                        <a href="/Payments/MyPayments" class="nav-link"><i class="fas fa-receipt"></i> Мои платежи</a>
+                    }
+                    @if (User.IsInRole("Admin"))
+                    {
+                        <a href="/Admin/Index" class="nav-link"><i class="fas fa-cog"></i> Администрирование</a>
+                    }
+                }
+            </div>
+            <div class="nav-user">
+                @if (User.Identity.IsAuthenticated)
+                {
+                    <span class="user-name"><i class="fas fa-user"></i> @User.Identity.Name</span>
+                    <a href="/Account/Logout" class="btn-logout"><i class="fas fa-sign-out-alt"></i> Выйти</a>
+                }
+                else
+                {
+                    <a href="/Account/Login" class="btn-login"><i class="fas fa-sign-in-alt"></i> Войти</a>
+                    <a href="/Account/Register" class="btn-login">Регистрация</a>
+                }
+            </div>
+        </div>
+    </nav>
+    <div class="container">
+        <main role="main">
+            @RenderBody()
+        </main>
+    </div>
+    <footer class="footer">
+        <div class="container">
+            <p>&copy; 2026 - АИС Учет оплаты обучения студентов</p>
+        </div>
+    </footer>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="~/js/site.js"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>
