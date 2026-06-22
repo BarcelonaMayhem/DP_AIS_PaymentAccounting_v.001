@@ -4,12 +4,98 @@
     ViewData["Title"] = "Платежи";
 }
 <h2><i class="fas fa-credit-card"></i> Все платежи</h2>
+
+<!-- Форма фильтрации -->
+<div class="card" style="margin-bottom: 20px;">
+    <div class="card-header">
+        <h3>Фильтрация</h3>
+    </div>
+    <div class="card-body">
+        <form method="get" id="filterForm">
+            <div class="form-row" style="display: flex; gap: 15px; flex-wrap: wrap;">
+                <div class="form-group">
+                    <label>Дата начала</label>
+                    <input type="date" name="startDate" class="form-control" value="@(ViewBag.StartDate?.ToString("yyyy-MM-dd") ?? "")" />
+                </div>
+                <div class="form-group">
+                    <label>Дата окончания</label>
+                    <input type="date" name="endDate" class="form-control" value="@(ViewBag.EndDate?.ToString("yyyy-MM-dd") ?? "")" />
+                </div>
+                <div class="form-group">
+                    <label>Статус</label>
+                    <select name="status" class="form-control">
+                        <option value="">Все</option>
+                        @if (ViewBag.SelectedStatus == 1)
+                        {
+                            <option value="1" selected>На проверке</option>
+                        }
+                        else
+                        {
+                            <option value="1">На проверке</option>
+                        }
+                        @if (ViewBag.SelectedStatus == 2)
+                        {
+                            <option value="2" selected>Подтверждён</option>
+                        }
+                        else
+                        {
+                            <option value="2">Подтверждён</option>
+                        }
+                        @if (ViewBag.SelectedStatus == 3)
+                        {
+                            <option value="3" selected>Отклонён</option>
+                        }
+                        else
+                        {
+                            <option value="3">Отклонён</option>
+                        }
+                        @if (ViewBag.SelectedStatus == 4)
+                        {
+                            <option value="4" selected>Возврат</option>
+                        }
+                        else
+                        {
+                            <option value="4">Возврат</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Группа</label>
+                    <select name="groupName" class="form-control">
+                        <option value="">Все группы</option>
+                        @if (ViewBag.Groups != null)
+                        {
+                            foreach (var group in (List<string>)ViewBag.Groups)
+                            {
+                                if (ViewBag.SelectedGroup == group)
+                                {
+                                    <option value="@group" selected>@group</option>
+                                }
+                                else
+                                {
+                                    <option value="@group">@group</option>
+                                }
+                            }
+                        }
+                    </select>
+                </div>
+                <div class="form-group" style="display: flex; align-items: flex-end;">
+                    <button type="submit" class="btn btn-primary">Применить фильтры</button>
+                    <a href="/Payments/Index" class="btn btn-secondary" style="margin-left: 10px;">Сбросить</a>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Таблица платежей -->
 <div class="table-container">
     <table class="table">
         <thead>
             <tr>
                 <th>Дата платежа</th>
                 <th>Студент</th>
+                <th>Группа</th>
                 <th>Договор</th>
                 <th>Сумма</th>
                 <th>Статус</th>
@@ -21,7 +107,8 @@
             {
                 <tr>
                     <td>@payment.PaymentDate.ToShortDateString()</td>
-                    <td>@(payment.Contract?.Student?.FullName ?? "—")</td>
+                    <td>@payment.Contract?.Student?.FullName</td>
+                    <td>@payment.Contract?.Student?.GroupName</td>
                     <td>@payment.Contract?.ContractNumber</td>
                     <td>@payment.Amount.ToString("C")</td>
                     <td>
@@ -37,12 +124,16 @@
                         {
                             <span class="status-badge status-rejected">Отклонён</span>
                         }
+                        else if (payment.Status == PaymentStatus.Refunded)
+                        {
+                            <span class="status-badge">Возврат</span>
+                        }
                     </td>
                     <td>
-                        @if (payment.Status == PaymentStatus.Pending)
+                        @if (payment.Status == PaymentStatus.Pending && (User.IsInRole("Admin") || User.IsInRole("Accountant")))
                         {
-                            <form asp-action="Confirm" asp-route-id="@payment.Id" method="post">
-                                <button type="submit" class="btn btn-success">Подтвердить</button>
+                            <form asp-action="Confirm" asp-route-id="@payment.Id" method="post" style="display:inline;">
+                                <button type="submit" class="btn btn-success btn-sm">Подтвердить</button>
                             </form>
                         }
                     </td>
@@ -51,3 +142,8 @@
         </tbody>
     </table>
 </div>
+
+@if (!Model.Any())
+{
+    <p style="text-align: center;">Платежей не найдено</p>
+}

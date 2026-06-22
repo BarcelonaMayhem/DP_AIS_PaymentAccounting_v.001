@@ -1,0 +1,9 @@
+﻿namespace AIS_PaymentAccounting.Web.Models.ViewModels
+{
+    public class UserRolesViewModel
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public List<string> Roles { get; set; } = new List<string>();
+    }
+}

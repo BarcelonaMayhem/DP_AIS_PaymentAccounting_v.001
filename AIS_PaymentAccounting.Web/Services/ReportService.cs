@@ -1,11 +1,10 @@
-﻿using AIS_PaymentAccounting.Web.Data;
-using AIS_PaymentAccounting.Web.Models.Entities;
-using AIS_PaymentAccounting.Web.Services.Interfaces;
-using Microsoft.EntityFrameworkCore;
-using OfficeOpenXml;
+﻿using Microsoft.EntityFrameworkCore;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
+using AIS_PaymentAccounting.Web.Data;
+using AIS_PaymentAccounting.Web.Models.Entities;
+using AIS_PaymentAccounting.Web.Services.Interfaces;
 
 namespace AIS_PaymentAccounting.Web.Services
 {
@@ -16,61 +15,33 @@ namespace AIS_PaymentAccounting.Web.Services
         public ReportService(ApplicationDbContext context)
         {
             _context = context;
-            // ExcelPackage.LicenseContext = LicenseContext.NonCommercial; // Удалить эту строку
         }
 
+        // Excel-отчёт (временно отключён)
         public async Task<byte[]> GeneratePaymentReportExcelAsync(int? groupId, DateTime? startDate, DateTime? endDate)
         {
-            var query = _context.Payments
-                .Include(p => p.Contract)
-                .ThenInclude(c => c.Student)
-                .AsQueryable();
-
-            if (groupId.HasValue)
-                query = query.Where(p => p.Contract.Student.GroupName == groupId.Value.ToString());
-            if (startDate.HasValue)
-                query = query.Where(p => p.PaymentDate >= startDate.Value);
-            if (endDate.HasValue)
-                query = query.Where(p => p.PaymentDate <= endDate.Value);
-
-            var payments = await query.OrderByDescending(p => p.PaymentDate).ToListAsync();
-
-            using (var package = new ExcelPackage())
-            {
-                var worksheet = package.Workbook.Worksheets.Add("Платежи");
-                worksheet.Cells[1, 1].Value = "Дата";
-                worksheet.Cells[1, 2].Value = "Студент";
-                worksheet.Cells[1, 3].Value = "Договор";
-                worksheet.Cells[1, 4].Value = "Сумма";
-                worksheet.Cells[1, 5].Value = "Статус";
-                worksheet.Cells[1, 6].Value = "Способ";
-                worksheet.Cells[1, 7].Value = "Подтвердил";
-
-                int row = 2;
-                foreach (var p in payments)
-                {
-                    worksheet.Cells[row, 1].Value = p.PaymentDate.ToShortDateString();
-                    worksheet.Cells[row, 2].Value = p.Contract?.Student?.FullName;
-                    worksheet.Cells[row, 3].Value = p.Contract?.ContractNumber;
-                    worksheet.Cells[row, 4].Value = p.Amount;
-                    worksheet.Cells[row, 5].Value = p.Status.ToString();
-                    worksheet.Cells[row, 6].Value = p.Method.ToString();
-                    worksheet.Cells[row, 7].Value = p.ConfirmedBy;
-                    row++;
-                }
-
-                worksheet.Cells.AutoFitColumns();
-                return package.GetAsByteArray();
-            }
+            return await Task.FromResult(Array.Empty<byte>());
         }
 
+        // Excel-сводка (временно отключена)
+        public async Task<byte[]> GenerateSummaryReportExcelAsync(string reportType)
+        {
+            return await Task.FromResult(Array.Empty<byte>());
+        }
+
+        // PDF-отчёт
         public async Task<byte[]> GenerateStudentDebtReportPdfAsync(int studentId)
         {
-            var student = await _context.Students.FindAsync(studentId);
+            var student = await _context.Students
+                .FirstOrDefaultAsync(s => s.Id == studentId);
+
+            if (student == null)
+                return Array.Empty<byte>();
+
             var contracts = await _context.Contracts
                 .Include(c => c.Tariff)
                 .Include(c => c.Payments)
-                .Where(c => c.StudentId == studentId)
+                .Where(c => c.StudentId == studentId && c.Status == ContractStatus.Active)
                 .ToListAsync();
 
             var document = Document.Create(container =>
@@ -79,57 +50,63 @@ namespace AIS_PaymentAccounting.Web.Services
                 {
                     page.Size(PageSizes.A4);
                     page.Margin(2, Unit.Centimetre);
-                    page.Header().Text($"Отчет по задолженности студента {student?.FullName ?? "Неизвестно"}").Bold().FontSize(20);
-                    page.Content().Table(table =>
+
+                    page.Header().Text("Отчет по задолженности студента").SemiBold().FontSize(20);
+
+                    page.Content().PaddingVertical(1, Unit.Centimetre).Column(column =>
                     {
-                        table.ColumnsDefinition(columns =>
+                        column.Item().Text($"ФИО: {student.FullName}");
+                        column.Item().Text($"Группа: {student.GroupName}");
+                        column.Item().Text($"Email: {student.Email}");
+                        column.Item().Text($"Дата: {DateTime.Now:dd.MM.yyyy}");
+
+                        column.Item().PaddingTop(1, Unit.Centimetre).Table(table =>
                         {
-                            columns.ConstantColumn(100);
-                            columns.RelativeColumn();
+                            table.ColumnsDefinition(columns =>
+                            {
+                                columns.ConstantColumn(100);
+                                columns.ConstantColumn(100);
+                                columns.ConstantColumn(80);
+                                columns.ConstantColumn(80);
+                                columns.ConstantColumn(80);
+                            });
+
+                            table.Header(header =>
+                            {
+                                header.Cell().Text("Договор");
+                                header.Cell().Text("Тариф");
+                                header.Cell().Text("Стоимость");
+                                header.Cell().Text("Оплачено");
+                                header.Cell().Text("Долг");
+                            });
+
+                            foreach (var contract in contracts)
+                            {
+                                var paid = contract.Payments.Where(p => p.Status == PaymentStatus.Confirmed).Sum(p => p.Amount);
+                                var debt = contract.Tariff.SemesterPrice - paid;
+
+                                table.Cell().Text(contract.ContractNumber ?? "—");
+                                table.Cell().Text(contract.Tariff?.Name ?? "—");
+                                table.Cell().Text(contract.Tariff.SemesterPrice.ToString("N0") + " ₽");
+                                table.Cell().Text(paid.ToString("N0") + " ₽");
+                                table.Cell().Text(debt.ToString("N0") + " ₽");
+                            }
                         });
-                        table.Header(header =>
-                        {
-                            header.Cell().Text("Договор");
-                            header.Cell().Text("Сумма по тарифу");
-                            header.Cell().Text("Оплачено");
-                            header.Cell().Text("Долг");
-                            header.Cell().Text("Пеня");
-                        });
-                        foreach (var c in contracts)
-                        {
-                            var paid = c.Payments.Where(p => p.Status == PaymentStatus.Confirmed).Sum(p => p.Amount);
-                            var debt = c.Tariff.SemesterPrice - paid;
-                            table.Cell().Text(c.ContractNumber);
-                            table.Cell().Text(c.Tariff.SemesterPrice.ToString("C"));
-                            table.Cell().Text(paid.ToString("C"));
-                            table.Cell().Text(debt.ToString("C"));
-                            table.Cell().Text("0");
-                        }
                     });
-                    page.Footer().AlignCenter().Text(text =>
+
+                    page.Footer().AlignCenter().Text(x =>
                     {
-                        text.CurrentPageNumber();
-                        text.Span(" / ");
-                        text.TotalPages();
+                        x.CurrentPageNumber();
+                        x.Span(" / ");
+                        x.TotalPages();
                     });
                 });
             });
 
-            return document.GeneratePdf();
-        }
-
-        public async Task<byte[]> GenerateSummaryReportExcelAsync(string reportType)
-        {
-            // Упрощённая реализация
-            using (var package = new ExcelPackage())
+            using (var ms = new MemoryStream())
             {
-                var worksheet = package.Workbook.Worksheets.Add("Сводка");
-                worksheet.Cells[1, 1].Value = "Тип отчета";
-                worksheet.Cells[1, 2].Value = reportType;
-                worksheet.Cells[2, 1].Value = "Дата создания";
-                worksheet.Cells[2, 2].Value = DateTime.Now.ToShortDateString();
-                worksheet.Cells.AutoFitColumns();
-                return await Task.FromResult(package.GetAsByteArray());
+                document.GeneratePdf(ms);
+                return ms.ToArray();
             }
         }
     }
