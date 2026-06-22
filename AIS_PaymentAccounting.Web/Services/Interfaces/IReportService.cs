@@ -1,4 +1,6 @@
-﻿namespace AIS_PaymentAccounting.Web.Services.Interfaces
+﻿using AIS_PaymentAccounting.Web.Models.Entities;
+
+namespace AIS_PaymentAccounting.Web.Services.Interfaces
 {
     public interface IReportService
     {

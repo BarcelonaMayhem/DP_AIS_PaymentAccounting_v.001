@@ -1,9 +1,11 @@
 ﻿@model AIS_PaymentAccounting.Web.Models.Entities.Contract
+@using AIS_PaymentAccounting.Web.Models.Entities
 @{
     ViewData["Title"] = "Добавление договора";
     var student = ViewBag.Student as Student;
     var tariffs = ViewBag.Tariffs as List<Tariff>;
 }
+
 <h2><i class="fas fa-file-contract"></i> Добавление договора</h2>
 
 <div class="form-card">
@@ -12,34 +14,76 @@
         <p>Группа: @student?.GroupName</p>
     </div>
     <div class="form-card-body">
-        <form method="post">
+        <form method="post" id="contractForm">
             <input type="hidden" asp-for="StudentId" />
+
             <div class="form-row">
                 <div class="form-group">
                     <label>Специальность</label>
-                    <select id="specializationSelect" class="form-control" required><option value="">-- Выберите --</option></select>
+                    <select id="specializationSelect" class="form-control" required>
+                        <option value="">-- Выберите специальность --</option>
+                    </select>
                 </div>
                 <div class="form-group">
                     <label>Форма обучения</label>
-                    <select id="formSelect" class="form-control" required><option value="">-- Выберите --</option></select>
+                    <select id="formSelect" class="form-control" required>
+                        <option value="">-- Выберите форму --</option>
+                    </select>
                 </div>
                 <div class="form-group">
                     <label>Базовое образование</label>
-                    <select id="levelSelect" class="form-control" required><option value="">-- Выберите --</option></select>
+                    <select id="levelSelect" class="form-control" required>
+                        <option value="">-- Выберите образование --</option>
+                    </select>
                 </div>
             </div>
+
             <div class="form-row">
-                <div class="form-group"><label>Тариф</label><select asp-for="TariffId" id="tariffSelect" class="form-control" required></select></div>
-                <div class="form-group"><label>Код специальности</label><input type="text" id="codeDisplay" class="form-control" readonly /></div>
-                <div class="form-group"><label>Срок обучения</label><input type="text" id="durationDisplay" class="form-control" readonly /></div>
-                <div class="form-group"><label>Стоимость семестра</label><input type="text" id="priceDisplay" class="form-control" readonly /></div>
+                <div class="form-group">
+                    <label>Тариф</label>
+                    <select asp-for="TariffId" id="tariffSelect" class="form-control" required>
+                        <option value="">-- Сначала выберите параметры --</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Код специальности</label>
+                    <input type="text" id="codeDisplay" class="form-control" readonly />
+                </div>
+                <div class="form-group">
+                    <label>Срок обучения</label>
+                    <input type="text" id="durationDisplay" class="form-control" readonly />
+                </div>
+                <div class="form-group">
+                    <label>Стоимость семестра</label>
+                    <input type="text" id="priceDisplay" class="form-control" readonly />
+                </div>
             </div>
+
             <div class="form-row">
-                <div class="form-group"><label>Дата начала</label><input asp-for="StartDate" type="date" class="form-control" required /></div>
-                <div class="form-group"><label>Дата окончания</label><input asp-for="EndDate" type="date" class="form-control" required /></div>
-                <div class="form-group"><label>Статус</label><select asp-for="Status" class="form-control"><option value="1">Активен</option><option value="2">Приостановлен</option><option value="3">Завершён</option><option value="4">Расторгнут</option></select></div>
+                <div class="form-group">
+                    <label>Дата начала</label>
+                    <input asp-for="StartDate" type="date" class="form-control" required />
+                </div>
+                <div class="form-group">
+                    <label>Дата окончания</label>
+                    <input asp-for="EndDate" type="date" class="form-control" required />
+                </div>
+                <div class="form-group">
+                    <label>Статус</label>
+                    <select asp-for="Status" class="form-control">
+                        <option value="1">Активен</option>
+                        <option value="2">Приостановлен</option>
+                        <option value="3">Завершён</option>
+                        <option value="4">Расторгнут</option>
+                    </select>
+                </div>
             </div>
-            <div class="form-group"><label>Примечание</label><textarea asp-for="Notes" class="form-control" rows="3"></textarea></div>
+
+            <div class="form-group">
+                <label>Примечание</label>
+                <textarea asp-for="Notes" class="form-control" rows="3"></textarea>
+            </div>
+
             <div class="button-group">
                 <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Сохранить договор</button>
                 <a href="/Students/Details/@student?.Id" class="btn btn-secondary"><i class="fas fa-times"></i> Отмена</a>
@@ -51,35 +95,94 @@
 @section Scripts {
     <script>
         const tariffs = @Html.Raw(Json.Serialize(tariffs));
-        function formatDuration(years) { var y = Math.floor(years); var m = Math.round((years - y) * 12); return y + ' года ' + m + ' месяцев'; }
+
+        console.log("Загружено тарифов:", tariffs.length);
+
+        function normalizeString(str) {
+            return str ? str.trim().toLowerCase() : '';
+        }
+
+        function formatDuration(years) {
+            var y = Math.floor(years);
+            var m = Math.round((years - y) * 12);
+            return y + ' года ' + m + ' месяцев';
+        }
+
         function loadSpecializations() {
             var groups = [...new Map(tariffs.map(t => [t.specializationCode, { code: t.specializationCode, name: t.specializationName }])).values()];
             var select = document.getElementById('specializationSelect');
-            groups.forEach(g => { var opt = document.createElement('option'); opt.value = g.code; opt.textContent = g.code + ' - ' + g.name; select.appendChild(opt); });
+            groups.forEach(g => {
+                var opt = document.createElement('option');
+                opt.value = g.code;
+                opt.textContent = g.code + ' - ' + g.name;
+                select.appendChild(opt);
+            });
         }
+
+        function loadForms() {
+            var forms = [...new Set(tariffs.map(t => t.educationForm))];
+            var select = document.getElementById('formSelect');
+            forms.forEach(f => {
+                var opt = document.createElement('option');
+                opt.value = f;
+                opt.textContent = f;
+                select.appendChild(opt);
+            });
+        }
+
+        function loadLevels() {
+            var levels = [...new Set(tariffs.map(t => t.educationLevel))];
+            var select = document.getElementById('levelSelect');
+            levels.forEach(l => {
+                var opt = document.createElement('option');
+                opt.value = l;
+                opt.textContent = l;
+                select.appendChild(opt);
+            });
+        }
+
         function filterTariff() {
-            var specialization = document.getElementById('specializationSelect').value;
-            var form = document.getElementById('formSelect').value;
-            var level = document.getElementById('levelSelect').value;
-            if (!specialization || !form || !level) return;
-            var selected = tariffs.find(t => t.specializationCode === specialization && t.educationForm === form && t.educationLevel === level);
-            if (selected) {
-                document.getElementById('tariffSelect').innerHTML = `<option value="${selected.id}">${selected.name} - ${selected.semesterPrice} руб.</option>`;
-                document.getElementById('codeDisplay').value = selected.specializationCode;
-                document.getElementById('durationDisplay').value = formatDuration(selected.durationYears);
-                document.getElementById('priceDisplay').value = selected.semesterPrice.toLocaleString() + ' руб.';
+            const specialization = normalizeString(document.getElementById('specializationSelect').value);
+            const form = normalizeString(document.getElementById('formSelect').value);
+            const level = normalizeString(document.getElementById('levelSelect').value);
+
+            console.log("Фильтр:", { specialization, form, level });
+
+            if (!specialization || !form || !level) {
+                document.getElementById('tariffSelect').innerHTML = '<option value="">-- Сначала выберите параметры --</option>';
+                document.getElementById('codeDisplay').value = '';
+                document.getElementById('durationDisplay').value = '';
+                document.getElementById('priceDisplay').value = '';
+                return;
+            }
+
+            const selectedTariff = tariffs.find(t =>
+                normalizeString(t.specializationCode) === specialization &&
+                normalizeString(t.educationForm) === form &&
+                normalizeString(t.educationLevel) === level
+            );
+
+            console.log("Найден тариф:", selectedTariff);
+
+            if (selectedTariff) {
+                document.getElementById('tariffSelect').innerHTML = `<option value="${selectedTariff.id}">${selectedTariff.name} - ${selectedTariff.semesterPrice} руб.</option>`;
+                document.getElementById('codeDisplay').value = selectedTariff.specializationCode;
+                document.getElementById('durationDisplay').value = formatDuration(selectedTariff.durationYears);
+                document.getElementById('priceDisplay').value = selectedTariff.semesterPrice.toLocaleString() + ' руб.';
+            } else {
+                document.getElementById('tariffSelect').innerHTML = '<option value="">-- Тариф не найден --</option>';
+                document.getElementById('codeDisplay').value = '';
+                document.getElementById('durationDisplay').value = '';
+                document.getElementById('priceDisplay').value = '';
             }
         }
+
         loadSpecializations();
-        document.getElementById('specializationSelect').onchange = filterTariff;
-        document.getElementById('formSelect').onchange = filterTariff;
-        document.getElementById('levelSelect').onchange = filterTariff;
-        // Заполнение форм обучения и уровней
-        var forms = [...new Set(tariffs.map(t => t.educationForm))];
-        var levels = [...new Set(tariffs.map(t => t.educationLevel))];
-        var formSelect = document.getElementById('formSelect');
-        var levelSelect = document.getElementById('levelSelect');
-        forms.forEach(f => { var opt = document.createElement('option'); opt.value = f; opt.textContent = f; formSelect.appendChild(opt); });
-        levels.forEach(l => { var opt = document.createElement('option'); opt.value = l; opt.textContent = l; levelSelect.appendChild(opt); });
+        loadForms();
+        loadLevels();
+
+        document.getElementById('specializationSelect').addEventListener('change', filterTariff);
+        document.getElementById('formSelect').addEventListener('change', filterTariff);
+        document.getElementById('levelSelect').addEventListener('change', filterTariff);
     </script>
 }

@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using System.IO;
+using Microsoft.EntityFrameworkCore;
+using AIS_PaymentAccounting.Web.Data;
 
 namespace AIS_PaymentAccounting.Web.Controllers
 {
@@ -8,13 +9,14 @@ namespace AIS_PaymentAccounting.Web.Controllers
     public class DocumentsController : Controller
     {
         private readonly IWebHostEnvironment _environment;
+        private readonly ApplicationDbContext _context;
 
-        public DocumentsController(IWebHostEnvironment environment)
+        public DocumentsController(IWebHostEnvironment environment, ApplicationDbContext context)
         {
             _environment = environment;
+            _context = context;
         }
 
-        // Страница со списком приказов (PDF файлы)
         public IActionResult Orders()
         {
             var ordersPath = Path.Combine(_environment.WebRootPath, "documents", "orders");
@@ -29,7 +31,6 @@ namespace AIS_PaymentAccounting.Web.Controllers
             return View();
         }
 
-        // Скачивание файла приказа (PDF)
         public IActionResult DownloadOrder(string fileName)
         {
             var filePath = Path.Combine(_environment.WebRootPath, "documents", "orders", fileName);
@@ -40,27 +41,20 @@ namespace AIS_PaymentAccounting.Web.Controllers
             return File(bytes, "application/pdf", fileName);
         }
 
-        // Квитанция об оплате (DOCX)
+        // Квитанция об оплате - скачивает готовый файл
         public IActionResult Receipt()
         {
-            var receiptPath = Path.Combine(_environment.WebRootPath, "documents", "receipts", "receipt_template.docx");
+            var filePath = Path.Combine(_environment.WebRootPath, "documents", "receipts", "Квитанция-1-3.docx");
 
-            // Если файла нет, создаём заглушку
-            if (!System.IO.File.Exists(receiptPath))
-            {
-                var tempDir = Path.Combine(_environment.WebRootPath, "documents", "receipts");
-                if (!Directory.Exists(tempDir))
-                    Directory.CreateDirectory(tempDir);
+            if (!System.IO.File.Exists(filePath))
+                return NotFound("Файл квитанции не найден");
 
-                // Создаём простой текст вместо файла
-                System.IO.File.WriteAllText(receiptPath, "Квитанция об оплате обучения");
-            }
+            var bytes = System.IO.File.ReadAllBytes(filePath);
+            var fileName = $"Квитанция_{DateTime.Now:yyyyMMdd_HHmmss}.docx";
 
-            var bytes = System.IO.File.ReadAllBytes(receiptPath);
-            return File(bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", $"Квитанция_{DateTime.Now:yyyyMMdd}.docx");
+            return File(bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", fileName);
         }
 
-        // Универсальный метод для скачивания любых файлов
         public IActionResult DownloadFile(string fileName, string folder)
         {
             var filePath = Path.Combine(_environment.WebRootPath, "documents", folder, fileName);

@@ -22,23 +22,25 @@ namespace AIS_PaymentAccounting.Web.Controllers
             return View();
         }
 
-        public async Task<IActionResult> ExportExcel(string reportType, int? groupId, DateTime? startDate, DateTime? endDate)
+        [HttpGet]
+        public async Task<IActionResult> ExportExcel(string reportType, string groupId, DateTime? startDate, DateTime? endDate)
         {
-            byte[] fileBytes;
-            if (reportType == "payments")
-                fileBytes = await _reportService.GeneratePaymentReportExcelAsync(groupId, startDate, endDate);
-            else
-                fileBytes = await _reportService.GenerateSummaryReportExcelAsync(reportType);
-
-            return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"Report_{DateTime.Now:yyyyMMdd}.xlsx");
+            // Excel временно отключен
+            TempData["Error"] = "Excel отчет временно недоступен";
+            return RedirectToAction(nameof(Index));
         }
 
+        [HttpGet]
         public async Task<IActionResult> ExportPdf(int studentId)
         {
             var fileBytes = await _reportService.GenerateStudentDebtReportPdfAsync(studentId);
-            return File(fileBytes, "application/pdf", $"StudentDebt_{studentId}.pdf");
+            if (fileBytes.Length == 0)
+            {
+                TempData["Error"] = "Студент не найден";
+                return RedirectToAction(nameof(Index));
+            }
+            return File(fileBytes, "application/pdf", $"Задолженность_студента_{studentId}_{DateTime.Now:yyyyMMdd}.pdf");
         }
-        
 
         [HttpPost]
         public async Task<IActionResult> ImportCsv(IFormFile file)
@@ -49,13 +51,31 @@ namespace AIS_PaymentAccounting.Web.Controllers
                 return RedirectToAction(nameof(Index));
             }
 
-            using (var stream = file.OpenReadStream())
+            if (!file.FileName.EndsWith(".csv"))
             {
-                var (success, errors) = await _importService.ImportPaymentsFromCsvAsync(stream);
-                TempData["Success"] = $"Импортировано {success} записей";
-                if (errors.Any())
-                    TempData["Errors"] = string.Join("; ", errors.Take(5));
+                TempData["Error"] = "Пожалуйста, выберите файл в формате CSV";
+                return RedirectToAction(nameof(Index));
             }
+
+            try
+            {
+                using (var stream = file.OpenReadStream())
+                {
+                    var result = await _importService.ImportPaymentsFromCsvAsync(stream);
+                    TempData["Success"] = $"Импортировано {result.successCount} платежей";
+                    if (result.errors.Any())
+                    {
+                        TempData["Errors"] = string.Join("; ", result.errors.Take(5));
+                        if (result.errors.Count > 5)
+                            TempData["Errors"] += $"... и еще {result.errors.Count - 5} ошибок";
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                TempData["Error"] = $"Ошибка импорта: {ex.Message}";
+            }
+
             return RedirectToAction(nameof(Index));
         }
     }

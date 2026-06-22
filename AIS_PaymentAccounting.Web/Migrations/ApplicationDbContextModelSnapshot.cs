@@ -83,7 +83,6 @@ namespace AIS_PaymentAccounting.Web.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<string>("ConfirmedBy")
-                        .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<int>("ContractId")

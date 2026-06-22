@@ -20,38 +20,51 @@ namespace AIS_PaymentAccounting.Web.Controllers
         }
 
         [Authorize(Roles = "Admin,Accountant")]
-        public async Task<IActionResult> Index()
+        public async Task<IActionResult> Index(DateTime? startDate, DateTime? endDate, int? status, string groupName)
         {
-            var payments = await _context.Payments
+            var query = _context.Payments
                 .Include(p => p.Contract)
                 .ThenInclude(c => c.Student)
+                .AsQueryable();
+
+            if (startDate.HasValue)
+                query = query.Where(p => p.PaymentDate >= startDate.Value);
+            if (endDate.HasValue)
+                query = query.Where(p => p.PaymentDate <= endDate.Value);
+            if (status.HasValue)
+                query = query.Where(p => (int)p.Status == status.Value);
+            if (!string.IsNullOrEmpty(groupName))
+                query = query.Where(p => p.Contract.Student.GroupName == groupName);
+
+            var payments = await query
                 .OrderByDescending(p => p.PaymentDate)
                 .ToListAsync();
+
+            var groups = await _context.Students
+                .Select(s => s.GroupName)
+                .Distinct()
+                .OrderBy(g => g)
+                .ToListAsync();
+
+            ViewBag.Groups = groups;
+            ViewBag.SelectedGroup = groupName;
+            ViewBag.SelectedStatus = status;
+            ViewBag.StartDate = startDate;
+            ViewBag.EndDate = endDate;
+
             return View(payments);
         }
 
         [Authorize(Roles = "Student")]
         public async Task<IActionResult> MyPayments()
         {
-            var student = await _context.Students.FirstOrDefaultAsync(s => s.Email == User.Identity.Name);
+            var student = await _context.Students
+                .FirstOrDefaultAsync(s => s.Email == User.Identity.Name);
+
             if (student == null)
             {
                 return NotFound("Студент не найден. Обратитесь к администратору.");
             }
-
-            var contracts = await _context.Contracts
-                .Where(c => c.StudentId == student.Id)
-                .Select(c => c.Id)
-                .ToListAsync();
-
-            var payments = await _context.Payments
-                .Include(p => p.Contract)
-                .Where(p => contracts.Contains(p.ContractId))
-                .OrderByDescending(p => p.PaymentDate)
-                .ToListAsync();
-
-            decimal totalDebt = 0;
-            decimal totalPenalty = 0;
 
             var studentContracts = await _context.Contracts
                 .Include(c => c.Tariff)
@@ -59,13 +72,24 @@ namespace AIS_PaymentAccounting.Web.Controllers
                 .Where(c => c.StudentId == student.Id)
                 .ToListAsync();
 
+            decimal totalDebt = 0;
+            decimal totalPenalty = 0;
+
             foreach (var contract in studentContracts)
             {
-                var paid = contract.Payments.Where(p => p.Status == PaymentStatus.Confirmed).Sum(p => p.Amount);
+                var paid = contract.Payments
+                    .Where(p => p.Status == PaymentStatus.Confirmed)
+                    .Sum(p => p.Amount);
+
                 var debt = contract.Tariff.SemesterPrice - paid;
+
+                // Долг не может быть отрицательным
+                if (debt < 0) debt = 0;
+
                 if (debt > 0)
                 {
                     totalDebt += debt;
+
                     var dueDate = contract.StartDate.AddMonths(3);
                     if (DateTime.Today > dueDate)
                     {
@@ -74,6 +98,13 @@ namespace AIS_PaymentAccounting.Web.Controllers
                     }
                 }
             }
+
+            var contractIds = studentContracts.Select(c => c.Id).ToList();
+            var payments = await _context.Payments
+                .Include(p => p.Contract)
+                .Where(p => contractIds.Contains(p.ContractId))
+                .OrderByDescending(p => p.PaymentDate)
+                .ToListAsync();
 
             ViewBag.Debt = totalDebt;
             ViewBag.Penalty = totalPenalty;
@@ -84,14 +115,31 @@ namespace AIS_PaymentAccounting.Web.Controllers
         }
 
         [HttpPost]
-        [Authorize(Roles = "Accountant")]
+        [Authorize(Roles = "Admin,Accountant")]
         public async Task<IActionResult> Confirm(int id)
         {
-            var result = await _paymentService.ConfirmPaymentAsync(id, User.Identity.Name);
-            if (result)
-                TempData["Success"] = "Платеж подтвержден";
-            else
-                TempData["Error"] = "Ошибка подтверждения";
+            var payment = await _context.Payments
+                .Include(p => p.Contract)
+                .FirstOrDefaultAsync(p => p.Id == id);
+
+            if (payment == null || payment.Status != PaymentStatus.Pending)
+            {
+                TempData["Error"] = "Платеж не найден или уже подтвержден";
+                return RedirectToAction(nameof(Index));
+            }
+
+            payment.Status = PaymentStatus.Confirmed;
+            payment.ConfirmationDate = DateTime.Today;
+            payment.ConfirmedBy = User.Identity.Name;
+
+            if (payment.Contract != null)
+            {
+                payment.Contract.LastPaymentDate = payment.PaymentDate;
+            }
+
+            await _context.SaveChangesAsync();
+
+            TempData["Success"] = "Платеж подтвержден";
             return RedirectToAction(nameof(Index));
         }
 
@@ -102,6 +150,7 @@ namespace AIS_PaymentAccounting.Web.Controllers
             var penalty = await _paymentService.CalculatePenaltyAsync(contractId);
             return Json(new { debt, penalty, total = debt + penalty });
         }
+
         [HttpGet]
         [Authorize(Roles = "Admin,Accountant")]
         public async Task<IActionResult> Create(int contractId)
@@ -114,7 +163,11 @@ namespace AIS_PaymentAccounting.Web.Controllers
                 return NotFound();
 
             ViewBag.Contract = contract;
-            return View(new Payment { ContractId = contractId, PaymentDate = DateTime.Today });
+            return View(new Payment
+            {
+                ContractId = contractId,
+                PaymentDate = DateTime.Today
+            });
         }
 
         [HttpPost]
@@ -122,18 +175,90 @@ namespace AIS_PaymentAccounting.Web.Controllers
         [Authorize(Roles = "Admin,Accountant")]
         public async Task<IActionResult> Create(Payment payment)
         {
-            if (ModelState.IsValid)
+            // Убираем обязательность Comment
+            if (string.IsNullOrEmpty(payment.Comment))
+                payment.Comment = "";
+
+            // Проверяем ContractId
+            if (payment.ContractId <= 0)
             {
-                payment.Status = PaymentStatus.Pending;
-                _context.Payments.Add(payment);
-                await _context.SaveChangesAsync();
-                TempData["Success"] = "Платеж добавлен и ожидает подтверждения";
-                return RedirectToAction("Details", "Students", new { id = payment.Contract?.StudentId });
+                TempData["Error"] = "Не указан договор";
+                return View(payment);
             }
 
-            var contract = await _context.Contracts.FindAsync(payment.ContractId);
-            ViewBag.Contract = contract;
-            return View(payment);
+            try
+            {
+                // Автогенерация номера квитанции
+                payment.ReceiptNumber = $"КВ-{DateTime.Now:yyyyMMdd-HHmmss}-{new Random().Next(1000, 9999)}";
+                payment.Status = PaymentStatus.Pending;
+
+                _context.Payments.Add(payment);
+                await _context.SaveChangesAsync();
+
+                TempData["Success"] = "Платеж добавлен и ожидает подтверждения";
+
+                var contract = await _context.Contracts
+                    .Include(c => c.Student)
+                    .FirstOrDefaultAsync(c => c.Id == payment.ContractId);
+
+                return RedirectToAction("Details", "Students", new { id = contract?.StudentId });
+            }
+            catch (Exception ex)
+            {
+                TempData["Error"] = $"Ошибка: {ex.Message}";
+                var contract = await _context.Contracts
+                    .Include(c => c.Student)
+                    .FirstOrDefaultAsync(c => c.Id == payment.ContractId);
+                ViewBag.Contract = contract;
+                return View(payment);
+            }
+        }
+
+        [HttpPost]
+        [Authorize(Roles = "Student")]
+        public async Task<IActionResult> Pay([FromBody] PayRequest request)
+        {
+            try
+            {
+                var student = await _context.Students
+                    .FirstOrDefaultAsync(s => s.Email == User.Identity.Name);
+
+                if (student == null)
+                    return Json(new { success = false, message = "Студент не найден" });
+
+                var contract = await _context.Contracts
+                    .Include(c => c.Tariff)
+                    .FirstOrDefaultAsync(c => c.StudentId == student.Id && c.Status == ContractStatus.Active);
+
+                if (contract == null)
+                    return Json(new { success = false, message = "Активный договор не найден" });
+
+                var payment = new Payment
+                {
+                    ContractId = contract.Id,
+                    Amount = request.Amount,
+                    PaymentDate = DateTime.Today,
+                    Status = PaymentStatus.Pending,
+                    Method = (PaymentMethod)request.Method,
+                    Comment = "Оплата через личный кабинет",
+                    ReceiptNumber = $"Онлайн_{DateTime.Now:yyyyMMddHHmmss}"
+                };
+
+                _context.Payments.Add(payment);
+                await _context.SaveChangesAsync();
+
+                return Json(new { success = true, message = "Платеж зарегистрирован и ожидает подтверждения" });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = ex.Message });
+            }
+        }
+
+        public class PayRequest
+        {
+            public decimal Amount { get; set; }
+            public int Method { get; set; }
         }
     }
 }

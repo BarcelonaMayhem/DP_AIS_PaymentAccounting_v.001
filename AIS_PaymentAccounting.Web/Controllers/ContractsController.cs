@@ -46,25 +46,13 @@ namespace AIS_PaymentAccounting.Web.Controllers
             });
         }
 
-        // Сохранение договора
+        // Сохранение договора (без автоматического создания платежа)
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(Contract contract)
         {
-            Console.WriteLine($"=== ПОЛУЧЕН ЗАПРОС НА СОЗДАНИЕ ДОГОВОРА ===");
-            Console.WriteLine($"StudentId: {contract.StudentId}");
-            Console.WriteLine($"TariffId: {contract.TariffId}");
-            Console.WriteLine($"StartDate: {contract.StartDate}");
-            Console.WriteLine($"EndDate: {contract.EndDate}");
-            Console.WriteLine($"Status: {contract.Status}");
-
             if (!ModelState.IsValid)
             {
-                var errors = ModelState.Values.SelectMany(v => v.Errors);
-                foreach (var error in errors)
-                {
-                    Console.WriteLine($"Ошибка ModelState: {error.ErrorMessage}");
-                }
                 ViewBag.Student = await _context.Students.FindAsync(contract.StudentId);
                 ViewBag.Tariffs = await _context.Tariffs.Where(t => t.IsActive).ToListAsync();
                 return View(contract);
@@ -72,24 +60,24 @@ namespace AIS_PaymentAccounting.Web.Controllers
 
             try
             {
-                // Генерация номера договора, если он пустой
+                // Генерация номера договора
                 if (string.IsNullOrEmpty(contract.ContractNumber))
                 {
                     contract.ContractNumber = $"Д-{DateTime.Now:yyyy}/{contract.StudentId}/{DateTime.Now.Ticks % 10000}";
-                    Console.WriteLine($"Сгенерирован номер договора: {contract.ContractNumber}");
                 }
 
                 _context.Contracts.Add(contract);
                 await _context.SaveChangesAsync();
-                Console.WriteLine($"Договор успешно сохранен! Id: {contract.Id}");
 
+                TempData["Success"] = "Договор успешно создан";
                 return RedirectToAction("Details", "Students", new { id = contract.StudentId });
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"ОШИБКА: {ex.Message}");
-                Console.WriteLine($"StackTrace: {ex.StackTrace}");
-                throw;
+                TempData["Error"] = $"Ошибка при создании договора: {ex.Message}";
+                ViewBag.Student = await _context.Students.FindAsync(contract.StudentId);
+                ViewBag.Tariffs = await _context.Tariffs.Where(t => t.IsActive).ToListAsync();
+                return View(contract);
             }
         }
 
@@ -132,11 +120,19 @@ namespace AIS_PaymentAccounting.Web.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Delete(int id)
         {
-            var contract = await _context.Contracts.FindAsync(id);
+            var contract = await _context.Contracts
+                .Include(c => c.Payments)
+                .FirstOrDefaultAsync(c => c.Id == id);
+
             if (contract != null)
             {
+                if (contract.Payments != null && contract.Payments.Any())
+                {
+                    _context.Payments.RemoveRange(contract.Payments);
+                }
                 _context.Contracts.Remove(contract);
                 await _context.SaveChangesAsync();
+                TempData["Success"] = "Договор удален";
             }
             return RedirectToAction("Index");
         }

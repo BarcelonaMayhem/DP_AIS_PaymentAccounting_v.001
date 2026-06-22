@@ -27,9 +27,13 @@ namespace AIS_PaymentAccounting.Web.Controllers
             var student = await _context.Students
                 .Include(s => s.Contracts)
                 .ThenInclude(c => c.Tariff)
+                .Include(s => s.Contracts)
+                .ThenInclude(c => c.Payments)
                 .FirstOrDefaultAsync(s => s.Id == id);
+
             if (student == null)
                 return NotFound();
+
             return View(student);
         }
 
@@ -42,28 +46,15 @@ namespace AIS_PaymentAccounting.Web.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(Student student)
         {
-            // Временная диагностика
-            Console.WriteLine($"Получен студент: {student?.FullName}, {student?.GroupName}");
-
             if (ModelState.IsValid)
             {
                 _context.Add(student);
                 await _context.SaveChangesAsync();
-                Console.WriteLine("Студент сохранен!");
                 return RedirectToAction(nameof(Index));
-            }
-            else
-            {
-                Console.WriteLine("Модель не прошла валидацию");
-                foreach (var error in ModelState.Values.SelectMany(v => v.Errors))
-                {
-                    Console.WriteLine($"Ошибка: {error.ErrorMessage}");
-                }
             }
             return View(student);
         }
 
-        [HttpGet]
         public async Task<IActionResult> Edit(int id)
         {
             var student = await _context.Students.FindAsync(id);
@@ -92,15 +83,36 @@ namespace AIS_PaymentAccounting.Web.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Delete(int id)
         {
-            var student = await _context.Students.FindAsync(id);
-            if (student != null)
+            var student = await _context.Students
+                .Include(s => s.Contracts)
+                .ThenInclude(c => c.Payments)
+                .FirstOrDefaultAsync(s => s.Id == id);
+
+            if (student == null)
+                return NotFound();
+
+            // Удаляем все платежи по договорам студента
+            foreach (var contract in student.Contracts)
             {
-                _context.Students.Remove(student);
-                await _context.SaveChangesAsync();
+                if (contract.Payments != null && contract.Payments.Any())
+                {
+                    _context.Payments.RemoveRange(contract.Payments);
+                }
             }
+
+            // Удаляем все договоры студента
+            if (student.Contracts != null && student.Contracts.Any())
+            {
+                _context.Contracts.RemoveRange(student.Contracts);
+            }
+
+            // Удаляем студента
+            _context.Students.Remove(student);
+
+            await _context.SaveChangesAsync();
+
+            TempData["Success"] = "Студент успешно удален";
             return RedirectToAction(nameof(Index));
         }
-
     }
-
 }

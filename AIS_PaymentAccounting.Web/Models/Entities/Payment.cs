@@ -27,14 +27,14 @@ namespace AIS_PaymentAccounting.Web.Models.Entities
 
         public PaymentMethod Method { get; set; } = PaymentMethod.Cash;
 
-        public string ReceiptNumber { get; set; }
+        public string? ReceiptNumber { get; set; }
 
-        public string Comment { get; set; }
+        public string? Comment { get; set; }
 
-        public string ConfirmedBy { get; set; }
+        public string? ConfirmedBy { get; set; }
 
         [ForeignKey("ContractId")]
-        public virtual Contract Contract { get; set; }
+        public virtual Contract? Contract { get; set; }
     }
 
     public enum PaymentStatus

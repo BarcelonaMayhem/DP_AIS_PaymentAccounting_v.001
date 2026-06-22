@@ -1,5 +1,4 @@
 ﻿using System.Globalization;
-using CsvHelper;
 using Microsoft.EntityFrameworkCore;
 using AIS_PaymentAccounting.Web.Data;
 using AIS_PaymentAccounting.Web.Models.Entities;
@@ -21,26 +20,87 @@ namespace AIS_PaymentAccounting.Web.Services
             int successCount = 0;
 
             using (var reader = new StreamReader(fileStream))
-            using (var csv = new CsvReader(reader, CultureInfo.InvariantCulture))
             {
-                var records = csv.GetRecords<dynamic>();
-                foreach (var record in records)
+                // Читаем первую строку (заголовки)
+                string headerLine = await reader.ReadLineAsync();
+                if (string.IsNullOrEmpty(headerLine))
                 {
+                    errors.Add("Файл пуст");
+                    return (0, errors);
+                }
+
+                var headers = headerLine.Split(',');
+
+                // Находим индексы нужных колонок
+                int contractIndex = -1;
+                int amountIndex = -1;
+                int dateIndex = -1;
+                int receiptIndex = -1;
+
+                for (int i = 0; i < headers.Length; i++)
+                {
+                    string header = headers[i].Trim().ToLower();
+                    if (header == "contractnumber") contractIndex = i;
+                    if (header == "amount") amountIndex = i;
+                    if (header == "paymentdate") dateIndex = i;
+                    if (header == "receiptnumber") receiptIndex = i;
+                }
+
+                if (contractIndex == -1 || amountIndex == -1 || dateIndex == -1)
+                {
+                    errors.Add("CSV файл должен содержать колонки: ContractNumber, Amount, PaymentDate");
+                    return (0, errors);
+                }
+
+                // Читаем остальные строки
+                string line;
+                int rowNumber = 1;
+
+                while ((line = await reader.ReadLineAsync()) != null)
+                {
+                    rowNumber++;
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+
+                    var values = line.Split(',');
+
                     try
                     {
-                        string contractNumber = record.ContractNumber;
-                        decimal amount = decimal.Parse(record.Amount);
-                        DateTime paymentDate = DateTime.Parse(record.PaymentDate);
-                        string receiptNumber = record.ReceiptNumber;
+                        // Получаем значения по индексам
+                        string contractNumber = contractIndex < values.Length ? values[contractIndex].Trim() : "";
+                        string amountStr = amountIndex < values.Length ? values[amountIndex].Trim() : "";
+                        string paymentDateStr = dateIndex < values.Length ? values[dateIndex].Trim() : "";
+                        string receiptNumber = receiptIndex >= 0 && receiptIndex < values.Length ? values[receiptIndex].Trim() : "";
 
-                        var contract = await _context.Contracts
-                            .FirstOrDefaultAsync(c => c.ContractNumber == contractNumber);
-                        if (contract == null)
+                        // Проверка обязательных полей
+                        if (string.IsNullOrEmpty(contractNumber))
                         {
-                            errors.Add($"Договор {contractNumber} не найден");
+                            errors.Add($"Строка {rowNumber}: пропущен номер договора");
                             continue;
                         }
 
+                        if (!decimal.TryParse(amountStr, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal amount))
+                        {
+                            errors.Add($"Строка {rowNumber}: неверный формат суммы '{amountStr}'");
+                            continue;
+                        }
+
+                        if (!DateTime.TryParse(paymentDateStr, out DateTime paymentDate))
+                        {
+                            errors.Add($"Строка {rowNumber}: неверный формат даты '{paymentDateStr}'");
+                            continue;
+                        }
+
+                        // Находим договор по номеру
+                        var contract = await _context.Contracts
+                            .FirstOrDefaultAsync(c => c.ContractNumber == contractNumber);
+
+                        if (contract == null)
+                        {
+                            errors.Add($"Строка {rowNumber}: договор '{contractNumber}' не найден");
+                            continue;
+                        }
+
+                        // Создаем платеж
                         var payment = new Payment
                         {
                             ContractId = contract.Id,
@@ -48,18 +108,23 @@ namespace AIS_PaymentAccounting.Web.Services
                             PaymentDate = paymentDate,
                             ReceiptNumber = receiptNumber,
                             Status = PaymentStatus.Pending,
-                            Method = PaymentMethod.BankTransfer
+                            Method = PaymentMethod.BankTransfer,
+                            Comment = $"Импортировано из CSV {DateTime.Now:yyyy-MM-dd HH:mm}"
                         };
+
                         _context.Payments.Add(payment);
                         successCount++;
                     }
                     catch (Exception ex)
                     {
-                        errors.Add(ex.Message);
+                        errors.Add($"Строка {rowNumber}: {ex.Message}");
                     }
                 }
-                await _context.SaveChangesAsync();
+
+                if (successCount > 0)
+                    await _context.SaveChangesAsync();
             }
+
             return (successCount, errors);
         }
     }
